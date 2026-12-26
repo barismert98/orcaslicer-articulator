@@ -1,0 +1,13 @@
+[project]
+name = "articulator"
+version = "0.10.1"
+description = "OrcaSlicer plugin that turns a solid model on the plate into a print-in-place articulated one. The tab shows the model's numbered parts: make a part flexible, drag the ends of its flexible stretch, choose a joint type (vertical hinge, horizontal hinge or ball joint) and a spacing, split a stretch, skip or move single joints, draw a part of your own or scale the model, then create. Only the vertical hinge's clearance test part has been printed."
+requires-python = ">=3.12"
+authors = [{ name = "OrcaSlicer Plugin Factory" }]
+readme = "docs/PLUGIN.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+dependencies = ["numpy>=2.1,<3", "manifold3d>=3.5,<4"]
+
+[tool.orcaslicer]
+package = "articulator"

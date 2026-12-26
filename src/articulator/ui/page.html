@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Articulator</title>
+<style>
+/* Colors come from OrcaSlicer's --orca-* theme. Grays are translucent so they work on both themes.
+   Spacing uses 4, 8, 12, 16 and 24 px only; type uses 15/600, 13/600, 13, 12 muted and 11 (chips).
+   --line is our own: OrcaSlicer's --orca-border is about as light as a card there, so buttons and fields lost their edge. */
+:root{--raised:rgba(128,128,128,.10);--raised-2:rgba(128,128,128,.18);--track:rgba(128,128,128,.28);
+  --line:rgba(128,128,128,.5);--muted:var(--orca-muted,#8a8a8a);
+  --accent:var(--orca-accent,#00897b);--accent-fg:var(--orca-accent-fg,#fff);--danger:#d9403a;--warn:#c98a1a;
+  --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:24px}
+*{box-sizing:border-box}
+[hidden]{display:none !important}  /* a row's own display style must not show it while hidden */
+html,body{height:100%}
+body{margin:0;background:var(--orca-bg,transparent);color:var(--orca-fg,inherit);font:13px/1.4 var(--orca-font,"Segoe UI",system-ui,sans-serif)}
+h1,h2,p,ol,ul{margin:0}
+.tab{max-width:760px;margin:0 auto;padding:var(--space-4);display:flex;flex-direction:column;gap:var(--space-4)}
+@media (max-width:600px){.tab{padding:var(--space-3)}}
+.top{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-1) var(--space-2)}
+.top img{width:24px;height:24px;flex:none}
+.top h1{font-size:15px;font-weight:600;line-height:1.4}
+.sub{font-size:12px;color:var(--muted)}
+.card{padding:var(--space-4);background:var(--raised);border-radius:8px;min-width:0;display:flex;flex-direction:column;gap:var(--space-3)}
+.card h2,.field label,.label{font-size:13px;font-weight:600;color:var(--orca-fg,inherit);display:block}
+.card h2{margin:0}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3)}
+.grow{flex:1;min-width:0}
+select,input[type=number]{height:30px;padding:0 var(--space-2);font:inherit;color:inherit;background:var(--raised-2);border:1px solid var(--line);border-radius:5px;min-width:0}
+option{color:var(--orca-fg,#222);background:var(--orca-bg,#fff)}
+select:disabled,input:disabled{opacity:.45}
+/* Every button carries one class. The rules name .tab button.<class> and set every visual property, so the host's own button styling cannot make them all look primary. */
+.tab button.btn,.tab button.btn-primary,.tab button.btn-danger,.tab button.seg{
+  appearance:none;-webkit-appearance:none;box-shadow:none;font:inherit;height:30px;padding:0 var(--space-3);border-radius:5px;cursor:pointer;
+  background:transparent;color:var(--orca-fg,inherit);border:1px solid var(--line)}
+.tab button.btn:hover:not(:disabled),.tab button.btn-danger:hover:not(:disabled){background:var(--raised-2)}
+.tab button.btn-danger{color:var(--danger)}
+.tab button.btn-primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-weight:600}
+.tab button.btn-primary:hover:not(:disabled){background:var(--accent);filter:brightness(1.08)}
+.tab button.btn:disabled,.tab button.btn-primary:disabled,.tab button.btn-danger:disabled,.tab button.seg:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.switch{display:inline-flex;max-width:100%;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.tab .switch button.seg{border:0;border-radius:0}
+.tab .switch button.seg+button.seg{border-left:1px solid var(--line)}
+.tab .switch button.seg[aria-pressed=true],.tab .switch button.seg[aria-pressed=true]:hover:not(:disabled){background:var(--accent);color:var(--accent-fg);font-weight:600}
+/* On a phone tab a switch fills the row and a label wraps inside its own segment. */
+@media (max-width:480px){.switch{display:flex;width:100%}.tab .switch button.seg{flex:1 1 auto;height:auto;min-height:30px;padding:var(--space-1) var(--space-2);white-space:normal;line-height:1.2}}
+.fields{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--space-3) var(--space-4)}
+.field{display:flex;flex-direction:column;gap:var(--space-2);min-width:0}
+.field label{margin:0}
+.field input{width:96px}
+.field select{max-width:240px}
+.field select#obj{max-width:none}  /* only the Object select is full width */
+.field small{display:block;margin-top:calc(var(--space-1) - var(--space-2));font-size:12px;color:var(--muted)}
+.preview{width:100%;height:auto;max-height:360px;display:block;border-radius:6px;background:var(--raised)}
+.preview .outline{fill:var(--raised-2);stroke:var(--muted);stroke-width:1;vector-effect:non-scaling-stroke}
+/* Print fit is a plain disclosure, not a card: the summary line is always visible. */
+.fit summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--orca-fg,inherit)}
+.fitbody{margin-top:var(--space-3);display:flex;flex-direction:column;gap:var(--space-3)}
+.rowname{font-size:13px;font-weight:600}
+/* One grid for the test parts: name, Add to plate, then the notch row, so every select and Apply starts at the same x. */
+.fitgrid{display:grid;grid-template-columns:160px auto 1fr;align-items:center;gap:var(--space-3)}
+.fitgrid .notchlabel{font-size:13px;font-weight:400;color:var(--orca-fg,inherit);min-width:180px}
+.fitgrid .row{flex-wrap:nowrap}
+.clearancerow{display:flex;align-items:center;gap:var(--space-3)}
+@media (max-width:600px){.fitgrid{grid-template-columns:1fr}.fitgrid>span:empty{display:none}.fitgrid>.btn{justify-self:start}.fitgrid .row{flex-wrap:wrap}.fitgrid .notchlabel{min-width:0}}
+/* The canvas needs a fixed CSS size: the viewer sizes its drawing buffer from it. */
+.stage{position:relative;border-radius:6px;overflow:hidden}
+.scene{display:block;width:100%;height:380px;max-height:60vh}
+/* Overlays on the stage never take a click: it must reach the canvas. */
+.chip{position:absolute;padding:var(--space-1) var(--space-2);border:1px solid var(--line);border-radius:6px;background:var(--orca-bg,#fff);
+  color:var(--muted);font-size:12px;pointer-events:none;max-width:calc(100% - 2 * var(--space-2))}
+/* One toolbar row: the view switch, the note and the joint count, then the editor's buttons. */
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3)}
+.toolbar #viewNote{flex:1 1 160px;text-align:right}
+/* Beside Undo, Redo and Show there is no room left for it, so it takes a line of its own. */
+.toolbar #viewNote:has(~ #partsButtons:not([hidden])){order:1;flex-basis:100%;text-align:left}
+.toolbar #jointSummary{margin-left:auto}
+.btns{display:flex;flex-wrap:wrap;gap:var(--space-2)}
+/* The flexible parts editor. Its colors are the logo's and the same in both themes, on the same light ground as in 3D (viewer.js). */
+.stages{position:relative;--part-flexible:#1F47B8;--part-stripe:#F4F1EA;--part-grab:#FF7A59;--part-rigid:#8f979e;--part-ground:#dfe3e6;--part-ink:#1d2329}
+.preview.partsview{height:380px;max-height:60vh;background:var(--part-ground);touch-action:none;cursor:grab}  /* as tall as the 3D view, so switching moves nothing */
+.partsview .outline{fill:var(--part-rigid);stroke:none}
+.partsview .part.dimmed{opacity:.55}
+.partsview .flexible{fill:var(--part-flexible)}
+.partsview .hatched{fill:url(#partsHatch)}
+.partsview .hatchline{fill:#cc8f2e}
+.partsview .hovered{fill:#fff;opacity:.28}
+.partsview .stripe,.partsview .end{stroke:var(--part-stripe);stroke-width:2.5;vector-effect:non-scaling-stroke}
+.partsview .end{stroke:var(--part-grab)}
+.partsview .stripe.faint{opacity:.35}
+.partsview .mark{stroke:var(--part-grab);stroke-width:2.5;opacity:.6;vector-effect:non-scaling-stroke}
+.partsoverlay .ink{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.partsoverlay .ink polyline{fill:none;stroke:var(--part-grab);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.stages:has(.partsoverlay.drawing) .scene,.stages:has(.partsoverlay.drawing) .preview{cursor:crosshair}
+.partbox .ask{padding:var(--space-2) var(--space-3);border-left:3px solid var(--accent);background:var(--raised)}
+#scale{width:96px}
+.partsoverlay{position:absolute;inset:0;pointer-events:none;overflow:hidden;border-radius:6px}
+.partsoverlay .chip{left:var(--space-2);bottom:var(--space-2);white-space:nowrap}
+.partsoverlay #partTip{bottom:auto;background:var(--part-ink);color:#fff;border-color:transparent}
+.partnumber{position:absolute;transform:translate(-50%,-50%);min-width:20px;height:20px;padding:0 5px;border-radius:10px;line-height:20px;text-align:center;
+  font-size:12px;font-weight:600;background:var(--part-ink);color:#fff}
+.partnumber.on{background:var(--part-flexible);box-shadow:0 0 0 1px var(--part-stripe)}
+.partnumber.chosen{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--part-ink)}
+/* 16 px to see, 32 px to hit; a visible handle lies over a covered one. */
+.handle{position:absolute;z-index:2;width:32px;height:32px;margin:-16px;border-radius:50%;cursor:grab;touch-action:none;pointer-events:auto}
+.handle::before{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--part-grab);border:2px solid var(--part-stripe);box-shadow:0 0 0 1px #40221a}
+.handle.covered{z-index:1}
+.handle.covered::before{opacity:.45}
+.handle.held{cursor:grabbing}
+.handle:focus-visible{outline:2px solid var(--part-ink);outline-offset:-4px}
+.handle[aria-disabled=true]{pointer-events:none;opacity:.45}
+.partspanel{display:flex;flex-direction:column;gap:var(--space-3)}
+.partlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:var(--space-2)}
+.partlist:empty{display:none}
+.tab button.btn.partpick{display:flex;align-items:center;gap:var(--space-2);padding:0 var(--space-2);white-space:nowrap;overflow:hidden}
+.tab button.btn.partpick[aria-pressed=true],.tab button.btn.partpick[aria-pressed=true]:hover:not(:disabled){border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset;background:var(--raised-2)}
+.swatch{flex:none;width:12px;height:12px;border-radius:3px;background:#8f979e}
+.bends .swatch{background:linear-gradient(90deg,#1F47B8 40%,#F4F1EA 40% 60%,#1F47B8 60%)}
+/* Tall enough for the usual controls, so choosing a part does not move what is below. */
+.partbox{min-height:148px;display:flex;flex-direction:column;gap:var(--space-3)}
+#partControls,#partOptions{display:flex;flex-direction:column;gap:var(--space-3)}
+.partbox label{font-weight:600}
+.partnote{color:var(--orca-fg,inherit);border-left:3px solid var(--warn);padding-left:var(--space-2)}
+.partnote:empty{display:none}
+#partMore summary{cursor:pointer;font-weight:600}
+/* The joint chosen in Edit joints: its number, what the plan made of it as a chip, and what can be done with it. */
+#jointState{font-size:11px;padding:2px 6px;border-radius:4px;background:var(--raised-2);color:var(--muted)}
+#jointState.bad{color:var(--danger);background:rgba(217,64,58,.12)}
+#jointState:empty{display:none}
+#partMore .fields{margin-top:var(--space-3)}
+.bad{color:var(--danger)}
+.empty{padding:var(--space-5) 0;text-align:center;color:var(--muted)}
+.notes{padding:0;list-style:none;display:flex;flex-direction:column;gap:var(--space-2)}
+.notes:empty{display:none}
+.notes li{padding:var(--space-2) var(--space-3);border-left:3px solid var(--warn);background:rgba(201,138,26,.12);border-radius:0 4px 4px 0;overflow-wrap:anywhere}
+.notes li.stop,.alert{border-left-color:var(--danger);background:rgba(217,64,58,.12)}
+.alert{padding:var(--space-2) var(--space-3);border-left:3px solid var(--danger);border-radius:0 4px 4px 0;overflow-wrap:anywhere}
+.ok{padding:var(--space-2) var(--space-3);border-left:3px solid var(--accent);background:var(--raised);border-radius:0 4px 4px 0;overflow-wrap:anywhere}
+.path{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+/* The Create bar stays at the bottom of the tab; its button is first in the row, so nothing ever moves it. */
+.createbar{position:sticky;bottom:0;z-index:5;background:var(--orca-bg,#fff);border-top:1px solid var(--line);padding:var(--space-3) 0;
+  display:flex;flex-direction:column;gap:var(--space-2)}
+.createbar .row{flex-wrap:wrap}
+.createbar #printLine{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* In a narrow dock the line goes below the Create control to keep the sticky bar low. The reason is never cut: it says why Create waits. */
+/* 30 px button + 17 px line + 2 x 8 px padding + 1 px border = 64 px. */
+@media (max-width:600px){.createbar{padding:var(--space-2) 0}.createbar .row{row-gap:0}.createbar #printLine,.createbar #goReason{flex-basis:100%}}
+.createbar #go{flex:none;white-space:nowrap}
+.pbar{height:8px;border-radius:4px;background:var(--track);overflow:hidden;flex:1;min-width:120px}
+.pbar i{display:block;height:100%;width:0;background:var(--accent)}
+</style></head><body>
+<div class="tab">
+ <header class="top">
+  <img src="data:image/svg+xml;base64,__ICON__" alt="">
+  <h1>Articulator</h1><span class="sub">Turn a solid model into a print-in-place articulated toy.</span>
+ </header>
+
+ <section class="card" id="setup" aria-label="Setup">
+  <div id="unavailable" hidden><div class="alert" id="unavailableText"></div></div>
+  <div class="field">
+   <label for="obj">Object</label>
+   <div class="row"><select id="obj" class="grow"></select><button id="refresh" class="btn" title="Read the plate again">Refresh</button></div>
+   <div class="empty" id="noObjects" hidden>No objects on the plate. Add a model, then press Refresh.</div>
+  </div>
+  <div class="field" id="scaleField" hidden><label for="scale">Scale (%)</label>
+   <div class="row"><input id="scale" type="number" min="100" max="300" step="1" placeholder="100"><small class="sub" id="scaleSize"></small></div>
+   <small>100 to 300. The model on the plate stays as it is.</small></div>
+ </section>
+
+ <section class="card" id="previewCard" aria-label="Preview">
+  <div class="toolbar" id="toolbar">
+   <div class="switch" role="group" aria-label="View">
+    <button id="view3d" class="seg" aria-pressed="true" title="Turn, zoom and pan the model">3D</button><button id="viewTop" class="seg" aria-pressed="false" title="The model seen from above">Top</button>
+   </div>
+   <p class="sub" id="viewNote" hidden></p>
+   <span class="sub" id="jointSummary" hidden></span>
+   <div class="btns" id="partsButtons" hidden>
+    <button id="undoParts" class="btn" title="Undo (Ctrl+Z)">Undo</button>
+    <button id="redoParts" class="btn" title="Redo (Ctrl+Y)">Redo</button>
+    <button id="showPart" class="btn" title="Show the chosen part">Show</button>
+    <button id="fitView" class="btn" title="Show the whole model">Fit</button>
+   </div>
+  </div>
+  <div class="empty" id="previewEmpty">Choose an object to see its parts.</div>
+  <div class="stages" id="stages">
+  <div id="previewBox" hidden><svg class="preview partsview" id="preview" role="img" aria-label="Top view of the model with its parts"></svg></div>
+  <div class="stage" id="viewer3dBox" hidden>
+   <canvas class="scene" id="viewCanvas" role="img" aria-label="3D view of the model with its parts"></canvas>
+  </div>
+  <div class="partsoverlay" id="partsOverlay" hidden>
+   <svg class="ink" id="partInk" aria-hidden="true"></svg>
+   <div id="partNumbers" aria-hidden="true"></div>
+   <div id="partStart" class="handle" role="slider" tabindex="0" hidden></div>
+   <div id="partEnd" class="handle" role="slider" tabindex="0" hidden></div>
+   <p class="chip" id="partTip" hidden></p>
+   <p class="chip" id="partsProgress" role="status" hidden></p>
+  </div>
+  </div>
+  <div class="partspanel" id="partsPanel" hidden>
+   <div class="partlist" id="partsList" role="group" aria-label="Parts"></div>
+   <div class="row"><button id="drawPart" class="btn" aria-pressed="false" title="Drag along the model to make a part of your own">Draw a part</button></div>
+   <div class="partbox">
+    <p class="sub" id="partsHint"></p>
+    <p class="partnote" id="partsRefusal" role="status"></p>
+    <div id="partControls" hidden>
+     <div class="row"><b id="partTitle"></b>
+      <div class="switch" role="group" aria-label="Flexible or rigid"><button id="partFlexible" class="seg">Flexible</button><button id="partRigid" class="seg">Rigid</button></div>
+      <span class="sub" id="partSummary"></span>
+      <button id="partDelete" class="btn-danger" hidden>Delete part</button></div>
+     <div id="partOptions">
+      <div class="row"><label for="partType">Joint type</label><select id="partType"></select>
+       <div class="switch" id="partSpacing" role="group" aria-label="Spacing"></div>
+       <button id="partApplyAll" class="btn" title="Use this joint type, spacing and the choices under More for every part">Apply to all</button>
+       <button id="partReset" class="btn" title="Make the whole part flexible again, without moved or skipped joints">Reset part</button></div>
+      <small class="sub" id="partTypeDetail"></small>
+      <div class="row"><button id="partSplit" class="btn" title="Keep a short piece rigid where you clicked the part">Split here</button>
+       <button id="partJoin" class="btn" title="Remove the rigid piece nearest to where you clicked" hidden>Join</button>
+       <button id="partEditJoints" class="btn" aria-pressed="false" title="Choose, skip or move single joints">Edit joints</button>
+       <span class="sub" id="partClickHint"></span></div>
+      <div class="row" id="jointBox" role="group" aria-label="Chosen joint" hidden><b id="jointTitle"></b><span id="jointState"></span>
+       <button id="jointSkip" class="btn">Skip joint</button>
+       <button id="jointRelease" class="btn" title="Let the plan place this joint among the others again" hidden>Let the plan place it</button></div>
+     </div>
+     <div class="row"><p class="partnote" id="partNote"></p><button id="partShorten" class="btn" hidden>Shorten to fit</button>
+      <span class="btns" id="partTypes"></span><button id="partScale" class="btn" hidden></button>
+      <span class="sub" id="partScaleTooLarge" hidden></span></div>
+     <div class="row ask" id="partScaleAsk" hidden><span id="partScaleText"></span>
+      <button id="partScaleYes" class="btn">Scale</button><button id="partScaleNo" class="btn">Keep the size</button></div>
+     <details id="partMore"><summary>More</summary>
+      <div class="fields">
+       <div class="field" id="partMotionField"><label for="partMotion">Motion (° each way)</label>
+        <input id="partMotion" type="number" min="15" max="40" step="1" placeholder="30"><small>15 to 40; Small joints up to 30.</small></div>
+       <div class="field" id="partAxleField"><label for="partAxle">Axle angle (°)</label><select id="partAxle"></select></div>
+       <div class="field"><label for="partClearance">Clearance (mm)</label>
+        <input id="partClearance" type="number" min="0.25" max="0.45" step="0.05" placeholder="Default"><small>Only for this part.</small></div>
+      </div>
+     </details>
+    </div>
+   </div>
+  </div>
+  <ul class="notes" id="notes"></ul>
+ </section>
+
+ <details class="fit" id="printFit">
+  <summary id="printFitSummary">Print fit</summary>
+  <div class="fitbody">
+   <div class="field">
+    <label for="clearance">Clearance (mm)</label>
+    <div class="clearancerow"><input id="clearance" type="number" min="0.25" max="0.45" step="0.05" placeholder="Default">
+     <small id="clearanceSource" class="sub">default, not measured</small></div>
+    <small>Overrides every joint type. Clear it to use measured values.</small>
+   </div>
+   <p class="sub">Per printer and filament: pick the tightest pair that moves freely.</p>
+   <div class="fitgrid">
+    <span class="rowname">Hinge test part</span>
+    <button id="coupon" class="btn">Add to plate</button>
+    <div class="row">
+     <label for="notch" class="notchlabel">Notches on the best bar</label>
+     <select id="notch"><option value="">-</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+     <button id="useNotch" class="btn" disabled>Apply</button>
+    </div>
+   </div>
+   <div id="calibrationMessage" hidden></div>
+  </div>
+ </details>
+
+ <section class="createbar" aria-label="Create">
+  <div class="row"><button id="go" class="btn-primary" disabled>Create articulated object</button>
+   <span class="sub" id="goReason"></span><span class="sub" id="printLine" hidden></span>
+   <div class="pbar" id="pbar" hidden><i id="pfill"></i></div><span class="sub" id="ptext"></span>
+   <button id="cancel" class="btn" hidden>Cancel</button></div>
+  <div id="landNote" class="alert" hidden></div>
+  <div id="printNote" class="alert" hidden></div>
+  <div id="message" hidden></div>
+ </section>
+</div>
+<script>
+__VIEWER__
+</script>
+<script>
+__PARTS_SHAPE__
+</script>
+<script>
+__PARTS_STATE__
+</script>
+<script>
+__PARTS_EDITOR__
+</script>
+<script>
+const $ = id => document.getElementById(id);
+const post = m => window.orca.postMessage(m);
+const VIEW_MARGIN = 0.08;      // share of the model's size kept free around the top view
+const ZOOM_STEP = 1.2;         // view scale change per wheel notch
+const MAX_ZOOM = 20;           // deepest zoom, as a multiple of the fitted view
+const PARTS_DELAY_MS = 120;    // a click or a finished drag is the change, so the wait is short: keys held down ask once
+const VIEW_3D = "3d", VIEW_TOP = "top";
+const PARTS_CHANGED = "The object on the plate has changed, so its parts were read again.", PARTS_EDITS_GONE = " Your changes to them are gone.";
+const NO_WEBGL_NOTE = "3D view is not available here; using the top view.";
+const NO_MESH_NOTE = "No 3D view of this object yet; showing the top view.";
+const TOO_LARGE_NOTE = "This object is too detailed for the 3D view; using the top view.";
+const OPEN_MESH_NOTE = "This object's mesh is open; using the top view.";
+const MESH_FAILURE_NOTES = {too_large: TOO_LARGE_NOTE, open: OPEN_MESH_NOTE};  // by the plugin's reason
+const HINGE = "vertical_hinge", HORIZONTAL_HINGE = "horizontal_hinge", BALL_JOINT = "ball_joint";
+// In the order the part's type list shows them.
+const JOINT_TYPES = [{value: HINGE, text: "Vertical hinge"}, {value: HORIZONTAL_HINGE, text: "Horizontal hinge"},
+  {value: BALL_JOINT, text: "Ball joint"}];
+// What the line under a part's joint type says of it. use finishes the sentence "For ...".
+const TYPE_GUIDE = {
+  [HINGE]: {moves: "Turns left and right, flat on the plate.", use: "tails, spines, tentacles"},
+  [HORIZONTAL_HINGE]: {moves: "Swings up and down about a crosswise axle.", use: "jaws, wings, tails that lift"},
+  [BALL_JOINT]: {moves: "Tilts a little every way and twists.", use: "necks and legs"},
+};
+// These two types have no test print of their own yet, so they start from the safer default clearance.
+const UNTESTED_NOTE = " Not print-tested yet.";
+const AXLE_STEP_DEGREES = 15, AXLE_MAX_DEGREES = 165;
+const ALONG_THE_BODY_DEGREES = 90;  // an axle along the body cannot swing a segment up and down: not offered
+const AXLE_ANGLES = Array.from({length: AXLE_MAX_DEGREES / AXLE_STEP_DEGREES + 1}, (_, step) => step * AXLE_STEP_DEGREES)
+  .filter(angle => angle !== ALONG_THE_BODY_DEGREES);
+// Why Create waits (see createWaitReason); the Create bar shows one of these, or the print line when it does not wait.
+const REASON_UNAVAILABLE = "Articulator is not available here.", REASON_NO_OBJECT = "Choose an object first.", REASON_CHECKING = "Checking the joints…";
+const REASON_SEE_MESSAGE = "See the message below.";
+const PRINT_LINE = "Print with supports off and 0.2 mm layers. Free each joint by hand after.";  // also ends the success text
+const CREATE_LABEL = "Create articulated object";
+const MESSAGE_BOX = "message";
+const CALIBRATION_BOX = "calibrationMessage";
+// A test part reports no progress, so Print fit says what is going on until the result replaces the line.
+const WORKING_TEXT = {coupon: "Adding the hinge test part…"};
+// OrcaSlicer loads a sent file after the send returns, so the page asks this often whether it has arrived.
+const LANDING_TRIES = 12, LANDING_INTERVAL_MS = 500;
+const UNSAVED_TEXT = "Unsaved: save the project to keep it.";
+// job: "create" or "coupon" while one runs (and the last one after). notchPending: an Apply waits for its answer. shown: the kind of message in the box.
+// jobAlert: the alert came from a job, so only the user's next change clears it.
+// plan: the last plan of the parts, or null while none is there. drawnPlan: the plan whose outline the top view draws.
+// view: null for the fitted top view, else {cx, cy, scale} in model mm. display: the 3D or the top view.
+// meshObject: the object whose mesh the 3D viewer holds, or null; mesh: {positions, indices} of it.
+// meshFailures: why the plugin made no mesh, by object id. contextLost: the browser took the WebGL context away; the top view stays for good.
+// objects: the plate's objects as the last refresh listed them. landing: {done, job, box, tries} while the page waits for a sent file.
+// printNotes: the plugin's sentences about print settings that differ from the checked ones (print_check.py).
+const S = {objects: [], landing: null, printNotes: [], busy: false, seq: 0, plan: null, timer: 0, measured: false, reported: null, applyReported: false, hasObjects: false, available: true, job: "", notchPending: false, jobAlert: false, shown: "",
+  failed: false, view: null, drawnPlan: null, display: VIEW_TOP, meshObject: null, mesh: null, meshFailures: {}, contextLost: false};
+let partsMessage = false;  // the message box tells that the parts were read again; the next change clears it
+
+// No WebGL (or a viewer that fails to start) leaves the top view as the only one.
+function startViewer() {
+  try {
+    return window.Viewer3D ? window.Viewer3D.createViewer(document.getElementById("viewCanvas")) : null;
+  } catch (error) {
+    console.warn("Articulator: the 3D view could not start: " + error.message);
+    return null;
+  }
+}
+const viewer = startViewer();
+if (viewer) S.display = VIEW_3D;
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+const svg = (tag, attrs) => {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  return e;
+};
+const numberOrNull = id => { const t = $(id).value.trim(); return t === "" ? null : Number(t); };
+const currentObject = () => parseInt($("obj").value, 10);
+
+function option(value, text) {
+  const item = el("option", null, text);
+  item.value = value;
+  return item;
+}
+
+// What the line under a part's joint type says: how it moves and what it is for.
+function typeDetail(type) {
+  const guide = TYPE_GUIDE[type];
+  return guide ? `${guide.moves} For ${guide.use}.${type === HINGE ? "" : UNTESTED_NOTE}` : "";
+}
+
+// Create's messages and the Create bar's own alerts go to MESSAGE_BOX; test-part jobs and notch
+// replies go to CALIBRATION_BOX inside Print fit, which opens so the text is seen.
+function boxForJob(kind) {
+  return kind === "create" ? MESSAGE_BOX : CALIBRATION_BOX;
+}
+
+function showMessage(kind, text, path, boxId = MESSAGE_BOX) {
+  const box = $(boxId);
+  if (boxId === MESSAGE_BOX) S.shown = text ? kind : "";
+  else if (text) $("printFit").open = true;
+  box.hidden = !text;
+  box.replaceChildren();
+  if (!text) return;
+  const line = el("div", kind, text);
+  box.appendChild(line);
+  if (path) box.appendChild(el("div", "path", path));
+}
+
+// The Create bar tells the first stop in the plan's own words, so the notes are the warnings.
+function renderNotes(plan) {
+  $("notes").replaceChildren(...plan.warnings.map(warning => el("li", "", warning.text)));
+}
+
+// --- the top view ---
+
+const flip = p => `${p[0]},${-p[1]}`;  // the plate's Y points up, the page's down
+
+function outlineBounds(outline) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const ring of outline) {
+    for (const [x, y] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  }
+  return {x0, x1, y0, y1, size: Math.max(x1 - x0, y1 - y0)};
+}
+
+const fittedView = b => ({cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, scale: 1});
+
+function viewBox(bounds) {
+  const pad = bounds.size * VIEW_MARGIN, view = S.view || fittedView(bounds);
+  const width = (bounds.x1 - bounds.x0 + 2 * pad) / view.scale, height = (bounds.y1 - bounds.y0 + 2 * pad) / view.scale;
+  return `${view.cx - width / 2} ${-view.cy - height / 2} ${width} ${height}`;
+}
+
+// Zooms by one wheel notch while the model point under the pointer stays where it is.
+function zoomAt([px, py], zoomIn) {
+  const from = S.view || fittedView(outlineBounds(S.drawnPlan.outline));
+  const scale = Math.min(from.scale * (zoomIn ? ZOOM_STEP : 1 / ZOOM_STEP), MAX_ZOOM);
+  // Halfway to the next notch in log terms, so rounding never leaves a nearly fitted view behind.
+  if (scale < Math.sqrt(ZOOM_STEP)) { S.view = null; return; }
+  const keep = from.scale / scale;
+  S.view = {cx: px + (from.cx - px) * keep, cy: py + (from.cy - py) * keep, scale};
+}
+
+// The point under a pointer event, in model mm.
+function modelPoint(event) {
+  const box = $("preview"), point = box.createSVGPoint();
+  point.x = event.clientX;
+  point.y = event.clientY;
+  const p = point.matrixTransform(box.getScreenCTM().inverse());
+  return [p.x, -p.y];
+}
+
+// Even-odd test, so holes in the silhouette count as outside.
+function insideOutline([px, py], outline) {
+  let inside = false;
+  for (const ring of outline) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i], [xj, yj] = ring[j];
+      if ((yi > py) !== (yj > py) && px < xi + (py - yi) * (xj - xi) / (yj - yi)) inside = !inside;
+    }
+  }
+  return inside;
+}
+
+const previewShown = () => S.drawnPlan !== null && S.drawnPlan.outline.length > 0;
+// The 3D view shows only when it is chosen and holds the chosen object's mesh; else the top view stands in.
+const showing3d = () => viewer !== null && !S.contextLost && S.display === VIEW_3D && S.meshObject !== null && S.meshObject === currentObject();
+
+function draw() {
+  const in3d = showing3d(), topShown = !in3d && previewShown();
+  // An <svg> has no `hidden` property, so its wrapper is the one shown or hidden.
+  $("previewBox").hidden = !topShown;
+  $("viewer3dBox").hidden = !in3d;
+  $("previewEmpty").hidden = topShown || in3d;
+  $("preview").replaceChildren();
+  if (topShown) drawTop();
+  if (in3d) partsEditor.paint3d(viewer);
+  partsEditor.place();
+}
+
+function drawTop() {
+  const plan = S.drawnPlan, box = $("preview");
+  box.setAttribute("viewBox", viewBox(outlineBounds(plan.outline)));
+  box.setAttribute("class", "preview partsview");
+  const outline = plan.outline.map(r => "M" + r.map(flip).join("L") + "Z").join("");
+  box.appendChild(svg("path", {"class": "outline", "fill-rule": "evenodd", d: outline}));
+  partsEditor.drawTop(box, outline);
+}
+
+function onWheel(event) {
+  if (!S.drawnPlan || !event.deltaY) return;
+  event.preventDefault();  // zoom the view, not scroll the page
+  zoomAt(modelPoint(event), event.deltaY < 0);
+  draw();
+}
+
+// Moves the top view with the pointer, from one event's place to the next one's.
+function panTop(from, to) {
+  const [fromX, fromY] = modelPoint({clientX: from.x, clientY: from.y}), [x, y] = modelPoint(to);
+  const view = S.view || fittedView(outlineBounds(S.drawnPlan.outline));
+  S.view = {...view, cx: view.cx + fromX - x, cy: view.cy + fromY - y};
+  draw();
+}
+
+// Shows the points in the view that is open; from above only their place counts.
+function frameView(points, angles) {
+  if (showing3d()) { viewer.frame(points, angles); return; }
+  const whole = outlineBounds(S.drawnPlan.outline), shown = outlineBounds([points]), pad = 2 * whole.size * VIEW_MARGIN;
+  const scale = Math.min((whole.x1 - whole.x0 + pad) / (shown.x1 - shown.x0 + pad), (whole.y1 - whole.y0 + pad) / (shown.y1 - shown.y0 + pad));
+  S.view = {...fittedView(shown), scale: Math.min(Math.max(scale, 1), MAX_ZOOM)};
+  draw();
+}
+
+// --- the 3D view ---
+
+function viewNoteText() {
+  if (!viewer || S.contextLost) return NO_WEBGL_NOTE;
+  if (S.display !== VIEW_3D || showing3d() || !S.hasObjects) return "";
+  const open = S.drawnPlan !== null && S.drawnPlan.stops.some(stop => stop.code === "open_mesh");
+  return MESH_FAILURE_NOTES[S.meshFailures[currentObject()]] || (open ? OPEN_MESH_NOTE : NO_MESH_NOTE);
+}
+
+function setDisplay(display) {
+  if (display === VIEW_3D && (!viewer || S.contextLost)) return;
+  S.display = display;
+  draw();
+  render();
+}
+
+const sameNumbers = (a, b) => a.length === b.length && a.every((value, i) => value === b[i]);
+
+// The plugin resends the mesh after every refresh; an identical copy of the held one is not uploaded again.
+function isHeldMesh(m) {
+  return S.meshObject === m.object_id && S.mesh !== null &&
+    sameNumbers(S.mesh.indices, m.indices) && sameNumbers(S.mesh.positions, m.positions);
+}
+
+// The same object sent again with changes (it was moved or edited) keeps the user's camera.
+function showMesh(m) {
+  if (!viewer || m.object_id !== currentObject()) return;  // about an object no longer chosen
+  if (m.reason) {
+    // No mesh was made; what the viewer holds of this object is out of date, so the top view stands in.
+    S.meshFailures[m.object_id] = m.reason;
+    if (S.meshObject === m.object_id) { S.meshObject = null; S.mesh = null; }
+  } else {
+    delete S.meshFailures[m.object_id];
+    if (!isHeldMesh(m)) {
+      viewer.setMesh(m.positions, m.indices, S.meshObject === m.object_id);
+      S.meshObject = m.object_id;
+      S.mesh = {positions: m.positions, indices: m.indices};
+    }
+  }
+  draw();
+  render();
+}
+
+// --- the Create bar and the rest of the page ---
+
+// Why Create waits, or null when it can run. The go button is disabled exactly when this is not null (or a job runs).
+function createWaitReason() {
+  if (!S.available) return REASON_UNAVAILABLE;
+  if (!S.hasObjects) return REASON_NO_OBJECT;
+  if (!S.failed && partsEditor.waitReason()) return partsEditor.waitReason();
+  // A failed job leaves a valid plan, so Create may retry; only a failed check (no plan) waits on its message.
+  if (!S.plan) return S.failed ? REASON_SEE_MESSAGE : REASON_CHECKING;
+  return S.plan.stops.length ? S.plan.stops[0].text : null;
+}
+
+function render() {
+  const locked = !S.available || S.busy, ready = S.hasObjects && S.available;
+  for (const id of ["clearance", "coupon", "notch"]) $(id).disabled = locked;
+  $("fitView").hidden = !previewShown() && !showing3d();
+  renderJointSummary();
+  renderViewSwitch();
+  $("partsPanel").hidden = $("partsButtons").hidden = $("scaleField").hidden = !ready;
+  partsEditor.render();
+  $("obj").disabled = locked || !S.hasObjects;
+  $("refresh").disabled = S.busy;
+  renderCreateBar();
+  $("useNotch").disabled = !S.available || !$("notch").value;
+  $("noObjects").hidden = S.hasObjects || !S.available;
+  renderClearance();
+}
+
+// The bar's button never moves: it is first in the row, and after it comes the reason, the print line or the progress.
+function renderCreateBar() {
+  const reason = createWaitReason();
+  $("go").disabled = reason !== null || S.busy;
+  $("go").textContent = !S.busy ? CREATE_LABEL : S.job === "create" ? "Creating…" : "Working…";
+  $("goReason").hidden = S.busy || reason === null;
+  $("goReason").textContent = reason || "";
+  $("printLine").hidden = S.busy || reason !== null;
+  $("printLine").textContent = PRINT_LINE;
+  $("printLine").title = PRINT_LINE;
+  const landNote = S.busy || !S.available ? "" : landNoteText();
+  $("landNote").hidden = !landNote;
+  $("landNote").textContent = landNote;
+  const printNote = S.busy || !S.available ? "" : S.printNotes.join(" ");
+  $("printNote").hidden = !printNote;
+  $("printNote").textContent = printNote;
+  // Only Create reports progress and can be cancelled; a test part's busy state is its line in Print fit.
+  $("cancel").hidden = $("pbar").hidden = $("ptext").hidden = !(S.busy && S.job === "create");
+}
+
+function renderJointSummary() {
+  const text = S.available && S.hasObjects ? partsEditor.totalText() : "";
+  $("jointSummary").hidden = !text;
+  $("jointSummary").textContent = text;
+}
+
+// An empty field means the reported value applies (measured or the plugin's default); a typed value
+// that equals it is that same value, so only a different one is the user's own.
+function renderClearance() {
+  const typed = numberOrNull("clearance");
+  const entered = typed !== null && typed !== S.reported;
+  const value = typed === null ? S.reported : typed;
+  const source = entered ? "entered by you" : S.measured ? "from your test print" : "default, not measured";
+  $("clearanceSource").textContent = source;
+  const shown = value === null || Number.isNaN(value) ? "default" : `${value} mm, ${source}`;  // before the first clearance message there is no value yet
+  $("printFitSummary").textContent = `Print fit · Clearance ${shown}`;
+}
+
+// Looking is not editing, so the view switch stays usable while a job runs.
+function renderViewSwitch() {
+  const in3d = S.display === VIEW_3D;
+  $("view3d").disabled = !viewer || S.contextLost;
+  $("view3d").setAttribute("aria-pressed", String(in3d));
+  $("viewTop").setAttribute("aria-pressed", String(!in3d));
+  const note = viewNoteText();
+  $("viewNote").hidden = !note;
+  $("viewNote").textContent = note;
+}
+
+// A create or test-part job starts: a waiting preview would be ignored, and answers to earlier ones no longer count.
+function startJob(kind) {
+  S.job = kind;
+  S.landing = null;
+  clearTimeout(S.timer);
+  S.seq += 1;
+  showMessage("", "");
+  showMessage("", "", undefined, CALIBRATION_BOX);
+  if (WORKING_TEXT[kind]) showMessage("", WORKING_TEXT[kind], undefined, CALIBRATION_BOX);
+  S.busy = true;
+}
+
+// Create's bar starts and ends empty, so a later job never shows the last Create's numbers.
+function resetProgress(text = "") {
+  $("pfill").style.width = "0";
+  $("ptext").textContent = text;
+}
+
+// After a job the plate has changed: read it again, and plan again if the plan was dropped meanwhile.
+function afterJob() {
+  post({type: "refresh"});
+  if (!S.plan) planAgain();
+}
+
+// The plate route could not deliver the file: the user imports it, and for Create clears the original away.
+function notAddedText(m) {
+  return `${m.name} is saved, but it could not be added to the plate. Import this file with File > Import` +
+    (S.job === "create" ? ", then delete or move the original before slicing:" : ":");
+}
+
+function askLanding() {
+  post({type: "landing", path: S.landing.done.path});
+}
+
+// The answer to askLanding: ask again a little later, or tell where the file landed.
+function takeLanding(m) {
+  const landing = S.landing;
+  if (!landing || m.path !== landing.done.path) return;
+  if (!m.found && landing.tries + 1 < LANDING_TRIES) {
+    landing.tries += 1;
+    setTimeout(() => { if (S.landing === landing) askLanding(); }, LANDING_INTERVAL_MS);
+    return;
+  }
+  S.landing = null;
+  const kind = m.found && !m.meets.length ? "ok" : "alert";
+  showMessage(kind, landedText(landing.done, landing.job, m), landing.done.path, landing.box);
+  if (m.found) post({type: "refresh"});
+  render();
+}
+
+// OrcaSlicer centers the arriving STL on the plate whatever stands there, and the plugin cannot move it
+// (landing.py). Where it sits on another model, both would print as one fused block.
+function landedText(done, job, landing) {
+  if (!landing.found) {
+    return `${done.name} was sent to the plate, but Articulator did not see it arrive. If it is not on the plate, import this file with File > Import:`;
+  }
+  if (landing.meets.length) {
+    const names = landing.meets.join(", ");
+    return `${done.name} is on the plate, but on top of ${names}. Before you slice, drag ${names} aside or delete it ` +
+      `(Shift+A in Prepare also moves them apart): printed together, they fuse and no joint moves. ${UNSAVED_TEXT}`;
+  }
+  return job === "create"
+    ? `${done.name} added to the plate, clear of other objects. The original stays on the plate: delete it unless you want to print it too. ${UNSAVED_TEXT} ${PRINT_LINE}`
+    : `${done.name} added to the plate. ${UNSAVED_TEXT}`;
+}
+
+// Create puts the copy in the middle of the plate; say so before it lands on the original or anything else.
+function landNoteText() {
+  const object = S.objects.find(each => String(each.object_id) === $("obj").value);
+  const met = object && object.copy_meets || [];
+  if (!met.length) return "";
+  const names = met.join(", ");
+  return `Create puts the copy in the middle of the plate, on top of ${names}. Drag ${names} aside first, ` +
+    "or after Create press Shift+A in Prepare to move them apart: printed together, they fuse and no joint moves.";
+}
+
+function userChanged() {
+  S.jobAlert = false;
+  render();
+  planAgain();
+}
+
+// The last plan stays until the new one is there: Create plans again anyway, and a quick answer then changes nothing on the bar.
+function planAgain(delay = PARTS_DELAY_MS) {
+  clearTimeout(S.timer);
+  S.failed = false;
+  if (!S.available || !S.hasObjects || S.busy) return;
+  S.seq += 1;  // answers to earlier questions no longer count
+  partsEditor.setClearance(typedClearance());
+  if (delay) S.timer = setTimeout(askAboutParts, delay); else askAboutParts();
+}
+
+function askAboutParts() {
+  partsEditor.ask(S.seq);
+  render();
+}
+
+// The clearance the user typed; the reported one is the plugin's own and is not sent.
+function typedClearance() {
+  const clearance = numberOrNull("clearance");
+  return clearance === S.reported ? null : clearance;
+}
+
+function request(type) {
+  partsEditor.setClearance(typedClearance());
+  return partsEditor.planRequest(type, S.seq);
+}
+
+function clearPartsMessage() {
+  if (partsMessage) showMessage("", "");
+  partsMessage = false;
+}
+
+function partsEdited() {
+  S.jobAlert = false;
+  clearPartsMessage();
+  draw();
+  userChanged();
+}
+
+// The object has another shape now: its parts are asked for again.
+function partsChanged(hadEdits) {
+  S.busy = false;
+  S.plan = null;
+  resetProgress();
+  partsMessage = true;
+  showMessage("ok", PARTS_CHANGED + (hadEdits ? PARTS_EDITS_GONE : ""));
+  draw();
+  planAgain(0);
+}
+
+// Says whether the message was about the parts and is dealt with; answers that no longer count are.
+const PARTS_ANSWERS = ["parts", "planning", "plan", "fixes", "drawn", "error"];
+function takePartsMessage(m) {
+  const isOurs = PARTS_ANSWERS.includes(m.type) && !(m.type === "error" && m.seq === undefined);
+  if (!isOurs) return false;
+  const hadEdits = partsEditor.hasEdits(), outcome = partsEditor.take(m);
+  if (outcome === "fresh" || outcome === "kept" || outcome === "drawn") { draw(); planAgain(0); }
+  else if (outcome === "changed") partsChanged(hadEdits);
+  else if (outcome === "plan") { showPlan(m); partsEditor.askForFixes(); }
+  else if (outcome === "error") { S.plan = null; showFailure(m); }
+  else if (outcome === "planning") showPlanning(m);
+  else if (outcome === "fixes" || outcome === "refused" || outcome === "lost") render();
+  return true;
+}
+
+function showPlanning(m) {
+  if (S.busy) $("ptext").textContent = `Planning joints: ${m.done} of ${m.total}`;
+  else if (partsEditor.isSlow()) { S.plan = null; render(); }
+}
+
+function showPlan(m) {
+  S.plan = S.drawnPlan = m;
+  draw();
+  renderNotes(m);
+  if (S.busy && m.stops.length) { S.busy = false; showMessage("alert", m.stops[0].text, undefined, boxForJob(S.job)); }  // nothing is built
+  else if (!S.busy && !m.stops.length && !S.jobAlert && S.shown === "alert") showMessage("", "");
+  render();
+}
+
+function showFailure(m) {
+  const wasJob = S.busy;
+  S.busy = false;
+  resetProgress();
+  S.applyReported = false;
+  S.failed = true;
+  S.jobAlert = wasJob;
+  // A job error, or the answer to Apply, belongs to Print fit; anything else is about the preview or Create.
+  const box = wasJob ? boxForJob(S.job) : S.notchPending ? CALIBRATION_BOX : MESSAGE_BOX;
+  S.notchPending = false;
+  showMessage("alert", m.message, undefined, box);
+  render();
+  if (wasJob) afterJob();
+}
+
+// Another object: its own parts and its own view. The caller plans.
+function objectChanged() {
+  partsEditor.forget();
+  S.view = S.drawnPlan = S.plan = null;  // the viewer keeps its mesh: showing3d checks whose it is
+  draw();
+}
+
+const viewShown = () => showing3d() || previewShown();
+const VIEW_OF_MODEL = {
+  hit: (x, y) => viewer.pick(x, y), projector: () => viewer.projector(), isCovered: point => viewer.isCovered(point)};
+const VIEW_FROM_ABOVE = {
+  hit: (clientX, clientY) => { const point = modelPoint({clientX, clientY}); return insideOutline(point, S.drawnPlan.outline) ? point : null; },
+  projector: () => { const m = $("preview").getScreenCTM(); return (x, y) => ({x: m.a * x - m.c * y + m.e, y: m.b * x - m.d * y + m.f, visible: true}); },
+  isCovered: () => false};
+
+const partsEditor = window.PartsEditor.createPartsEditor({$, el, svg, post, now: () => Date.now(),
+  isActive: () => true, isLocked: () => !S.available || S.busy, isViewShown: viewShown, in3d: showing3d,
+  objectId: currentObject, nextSeq: () => { S.seq += 1; return S.seq; },
+  view: () => showing3d() ? VIEW_OF_MODEL : VIEW_FROM_ABOVE, viewElement: () => $(showing3d() ? "viewCanvas" : "preview"),
+  drawHover: row => { if (showing3d()) viewer.setHoveredPart(row); else draw(); },
+  panTop, frame: frameView, edited: partsEdited, refresh: () => { draw(); render(); },
+  later: (handler, delay) => setTimeout(handler, delay),
+  topScale: () => (S.drawnPlan && S.drawnPlan.scale || 100) / 100,
+  typeName: type => (JOINT_TYPES.find(each => each.value === type) || {text: type}).text, typeDetail});
+
+window.orca.onMessage(m => {
+  if (!m) return;
+  if (takePartsMessage(m)) return;
+  if (m.type === "unavailable") {
+    S.available = false;
+    $("unavailable").hidden = false;
+    $("unavailableText").textContent = m.message;
+    S.busy = false;
+    render();
+  } else if (m.type === "objects") {
+    const keep = $("obj").value;
+    S.objects = m.objects;
+    $("obj").replaceChildren();
+    for (const o of m.objects) {
+      const opt = el("option", null, `${o.name} (${o.size.map(v => v.toFixed(0)).join(" × ")} mm)`);
+      opt.value = o.object_id;
+      $("obj").appendChild(opt);
+    }
+    if ([...$("obj").options].some(o => o.value === keep)) $("obj").value = keep;
+    S.hasObjects = m.objects.length > 0;
+    $("notes").replaceChildren();
+    if ($("obj").value !== keep) objectChanged();
+    else draw();  // the same object: its drawing stays while it is checked again
+    render();
+    planAgain();
+  } else if (m.type === "clearance") {
+    S.measured = m.measured;
+    S.reported = m.value;
+    S.notchPending = false;
+    // A typed value stays: only an empty field or the answer to "Use it" is written.
+    const useIt = S.applyReported;
+    S.applyReported = false;
+    if (!$("clearance").value || useIt) { $("clearance").value = String(m.value); if (useIt) planAgain(); }
+    render();
+  } else if (m.type === "mesh") {
+    showMesh(m);
+  } else if (m.type === "progress") {
+    $("pfill").style.width = (m.total ? 100 * m.done / m.total : 0) + "%";
+    $("ptext").textContent = `Joint ${m.done} of ${m.total}`;
+  } else if (m.type === "done") {
+    S.busy = false;
+    resetProgress();
+    const box = boxForJob(S.job);
+    if (m.added) {
+      S.landing = {done: m, job: S.job, box, tries: 0};
+      showMessage("ok", `Putting ${m.name} on the plate…`, m.path, box);
+      askLanding();
+    } else {
+      showMessage("alert", notAddedText(m), m.path, box);
+    }
+    render();
+    afterJob();
+  } else if (m.type === "landing") {
+    takeLanding(m);
+  } else if (m.type === "print_check") {
+    S.printNotes = Array.isArray(m.notes) ? m.notes : [];
+    render();
+  } else if (m.type === "error") {
+    showFailure(m);  // one without a seq: about the plate, a test part or Apply
+  }
+});
+
+$("refresh").onclick = () => post({type: "refresh"});
+$("obj").onchange = () => { objectChanged(); userChanged(); };
+$("fitView").onclick = () => { if (showing3d()) viewer.fit(); else { S.view = null; draw(); } };
+$("view3d").onclick = () => setDisplay(VIEW_3D);
+$("viewTop").onclick = () => setDisplay(VIEW_TOP);
+$("preview").addEventListener("wheel", onWheel, {passive: false});
+document.addEventListener("keydown", partsEditor.keyDown);
+if (viewer) {
+  Object.assign(viewer, {homeView: partsEditor.HOME_VIEW, isClick: partsEditor.isClick});
+  viewer.onpointerdown = event => partsEditor.pressModel(event);
+  viewer.onclick = (x, y) => partsEditor.click(x, y);
+  viewer.onrender = () => partsEditor.place();
+  // A lost context cannot draw; the top view takes over and stays, as with no WebGL at all.
+  $("viewCanvas").addEventListener("webglcontextlost", event => {
+    event.preventDefault();
+    S.contextLost = true;
+    S.display = VIEW_TOP;
+    draw();
+    render();
+  });
+}
+$("clearance").addEventListener("input", userChanged);
+$("notch").onchange = render;
+$("useNotch").onclick = () => { S.applyReported = true; S.notchPending = true; post({type: "set_notch", notch: Number($("notch").value)}); };
+$("coupon").onclick = () => { startJob("coupon"); render(); post({type: "coupon"}); };
+$("go").onclick = () => { startJob("create"); resetProgress("Planning…"); render(); post(request("create")); };
+$("cancel").onclick = () => post({type: "cancel"});
+window.addEventListener("focus", () => { if (!S.busy) post({type: "refresh"}); });
+$("partType").replaceChildren(...JOINT_TYPES.map(({value, text}) => option(value, text)));
+$("partAxle").replaceChildren(...AXLE_ANGLES.map(angle => option(angle, String(angle))));
+render();
+post({type: "webgl", available: viewer !== null, renderer: viewer ? viewer.renderer : ""});
+post({type: "refresh"});
+</script></body></html>
